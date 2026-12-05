@@ -60,12 +60,9 @@ def require_admin_key(
     Android analogy: an OkHttp Interceptor on the SERVER side - one place
     that guards many endpoints, instead of an if-check in each one.
     """
+    # Always set: config.py refuses to start without a 32+ character key,
+    # so there is no "no key configured -> allow everything" path here.
     expected_key = settings.admin_api_key
-
-    # No key configured (your Mac, ENVIRONMENT=development) -> writes stay open.
-    # Production can't get here without a key: config.py refuses to start.
-    if not expected_key:
-        return
 
     if x_api_key is None:
         raise HTTPException(

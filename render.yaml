@@ -34,10 +34,6 @@ services:
       - key: PYTHON_VERSION
         value: "3.15.0"
 
-      # Turns on the production safety checks in app/core/config.py.
-      - key: ENVIRONMENT
-        value: production
-
       # Never print every SQL statement on the server (slow + noisy logs).
       - key: DEBUG
         value: "false"
@@ -48,6 +44,7 @@ services:
       - key: DATABASE_URL
         sync: false
 
+      # REQUIRED: the API refuses to start without it (app/core/config.py).
       # Render generates a long random value for us. Copy it from the
       # dashboard (Environment tab) when the apps need it.
       - key: ADMIN_API_KEY

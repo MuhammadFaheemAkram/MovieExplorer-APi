@@ -70,7 +70,20 @@ def client():
     """
     A fake HTTP client that calls the app directly in memory (no real server).
     Usage: response = client.get("/api/v1/movies")
+
+    It acts as the ADMIN: every request carries the X-API-Key header (the key
+    from .env), like the apps will once "Manage movies" is unlocked. Tests that
+    check what happens WITHOUT the key use `anonymous_client` instead.
     """
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app, headers={"X-API-Key": settings.admin_api_key}) as test_client:
+        yield test_client
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def anonymous_client():
+    """Same as `client`, but sends NO X-API-Key header (a stranger on the internet)."""
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:
         yield test_client

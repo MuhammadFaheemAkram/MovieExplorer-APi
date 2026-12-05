@@ -259,6 +259,12 @@ cp .env.example .env
 
 Edit `.env` and put your real password into `DATABASE_URL` and `TEST_DATABASE_URL`.
 
+Then set `ADMIN_API_KEY` (required: the API won't start without it). Generate a random one:
+
+```bash
+.venv/bin/python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
 ### 6.5 Create tables, seed data, run
 
 ```bash
@@ -321,7 +327,7 @@ Raw OpenAPI spec: **http://127.0.0.1:8000/openapi.json**
 | PUT | `/api/v1/favorites/{movie_id}` | Add to favorites (idempotent) | 200 | 404 |
 | DELETE | `/api/v1/favorites/{movie_id}` | Remove from favorites (idempotent) | **204** | 404 |
 
-🔑 = needs the header `X-API-Key: <ADMIN_API_KEY>` **when `ADMIN_API_KEY` is set** (always in production). Locally the key is empty, so no header is needed. Reading and favorites are always public.
+🔑 = needs the header `X-API-Key: <ADMIN_API_KEY>`, **always** (locally too). Reading and favorites are public.
 
 **Query parameters** for the list endpoints:
 
@@ -338,7 +344,7 @@ Raw OpenAPI spec: **http://127.0.0.1:8000/openapi.json**
 | 200 OK | Success with a body | GET, PATCH, PUT |
 | 201 Created | A new resource was created | POST /movies |
 | 204 No Content | Success, empty body | DELETE |
-| 401 Unauthorized | Missing or wrong `X-API-Key` | 🔑 endpoints, when a key is configured |
+| 401 Unauthorized | Missing or wrong `X-API-Key` | 🔑 endpoints |
 | 404 Not Found | The id doesn't exist | wrong movie id |
 | 409 Conflict | Clashes with existing data | duplicate title + year |
 | 422 Unprocessable Entity | Validation failed | rating 11, empty title, `limit=500`, ... |
@@ -637,14 +643,14 @@ The API is ready to run on the internet for free: **Render** runs the FastAPI ap
 
 What changed for production (all explained in **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**):
 
-- `ENVIRONMENT=production` turns on safety checks: the app refuses to start without a 32+ character `ADMIN_API_KEY`.
+- `ADMIN_API_KEY` (32+ characters) is **always required**, on your Mac and on the server: the app refuses to start without it. There is deliberately no "open in development" mode (see the 2026-12-06 note in docs/DEPLOYMENT.md).
 - Create / edit / delete movies need the `X-API-Key` header (see section 8).
 - Paste a cloud database URL (`postgresql://...`) as is: `config.py` adds the `+psycopg` driver.
 - `scripts/start_production.sh` runs `alembic upgrade head`, then uvicorn on `0.0.0.0:$PORT`.
 - `render.yaml` describes the whole server (Python 3.15.0, free plan, Frankfurt, health check on `/health`).
 
-Try the production start locally (uses your local DB; the key is a throw-away):
+Try the production start locally (uses your local DB and the key from `.env`):
 
 ```bash
-ENVIRONMENT=production ADMIN_API_KEY=$(.venv/bin/python -c "import secrets; print(secrets.token_urlsafe(32))") PATH=".venv/bin:$PATH" PORT=8090 bash scripts/start_production.sh
+DEBUG=false PATH=".venv/bin:$PATH" PORT=8090 bash scripts/start_production.sh
 ```

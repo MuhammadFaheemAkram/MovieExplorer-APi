@@ -10,7 +10,6 @@ change per environment (dev, staging, production) and must never be hard-coded.
 """
 
 from pathlib import Path
-from typing import Literal
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -32,19 +31,14 @@ class Settings(BaseSettings):
     app_name: str = "Movie Explorer API"
     debug: bool = False
 
-    # WHERE is this copy of the app running?
-    #   "development" -> your Mac (default, so nothing changes locally)
-    #   "production"  -> the real server on the internet (set ENVIRONMENT=production there)
-    # `Literal[...]` means ONLY these two strings are allowed; a typo such as
-    # ENVIRONMENT=prod makes the app refuse to start (good: fail loudly, early).
-    environment: Literal["development", "production"] = "development"
-
     # Secret key that protects the WRITE endpoints (create / edit / delete movies).
     # Clients must send it in the `X-API-Key` header (see app/api/deps.py).
-    #   - Empty (None) on your Mac: writes stay open, so local work is easy.
-    #   - REQUIRED in production: see `check_production_settings` below.
+    # ALWAYS required, on your Mac too: the app refuses to start without a
+    # 32+ character key (see `check_admin_api_key` below). There is no
+    # "open in development" mode on purpose - a server that is only safe when
+    # you remember to set an extra variable is not safe ("fail closed").
     # Android analogy: a secret you keep in `local.properties`, never in git.
-    admin_api_key: str | None = None
+    admin_api_key: str = ""
 
     # No default value -> this setting is REQUIRED. The app will not start without it.
     database_url: str
@@ -106,25 +100,26 @@ class Settings(BaseSettings):
         return url
 
     @model_validator(mode="after")
-    def check_production_settings(self) -> "Settings":
+    def check_admin_api_key(self) -> "Settings":
         """
-        Safety checks that run once, after ALL settings are loaded.
+        Safety check that runs once, after ALL settings are loaded.
 
-        If the server is started in production WITHOUT an admin key, every
-        stranger on the internet could delete your movies. Better to crash at
-        startup with a clear message than to run unprotected.
+        Without an admin key, every stranger on the internet could delete your
+        movies. Better to crash at startup with a clear message than to run
+        unprotected - on the server AND on your Mac, so both behave the same.
         """
-        if self.environment == "production":
-            if not self.admin_api_key:
-                raise ValueError(
-                    "ADMIN_API_KEY must be set when ENVIRONMENT=production "
-                    "(it protects create/edit/delete)."
-                )
-            if len(self.admin_api_key) < 32:
-                raise ValueError(
-                    "ADMIN_API_KEY is too short for production; use at least 32 "
-                    "random characters (python -c \"import secrets; print(secrets.token_urlsafe(32))\")."
-                )
+        how_to_make_one = (
+            'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(32))"'
+        )
+        if not self.admin_api_key:
+            raise ValueError(
+                "ADMIN_API_KEY is not set. It protects create/edit/delete and is always required. "
+                + how_to_make_one
+            )
+        if len(self.admin_api_key) < 32:
+            raise ValueError(
+                "ADMIN_API_KEY is too short; use at least 32 random characters. " + how_to_make_one
+            )
         return self
 
 

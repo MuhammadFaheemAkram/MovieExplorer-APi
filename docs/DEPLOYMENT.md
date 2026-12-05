@@ -35,17 +35,23 @@ Two parts:
 
 | Change | File | Why |
 |---|---|---|
-| `ENVIRONMENT` setting (`development` / `production`) | `app/core/config.py` | One codebase, different behaviour per environment, like Android build types |
 | `ADMIN_API_KEY` + `require_admin_key` dependency | `app/core/config.py`, `app/api/deps.py` | Once public, strangers could delete movies. Create/edit/delete now need the `X-API-Key` header |
 | Movie write endpoints protected | `app/api/routes/movies.py` | `dependencies=[AdminKeyRequired]` on POST / PATCH / DELETE |
-| Production refuses to start without a key (32+ chars) | `app/core/config.py` | Fail loudly at startup instead of running unprotected |
+| The app refuses to start without a key (32+ chars), **everywhere** | `app/core/config.py` | Fail loudly at startup instead of running unprotected |
 | Database URL fix (`postgresql://` → `postgresql+psycopg://`) | `app/core/config.py` | Paste Neon's URL exactly as shown; SQLAlchemy still uses psycopg 3 |
 | Secrets hidden in settings errors | `app/core/config.py` (`hide_input_in_errors`) | A bad setting must not print your DB password into server logs |
 | Production start script | `scripts/start_production.sh` | Migrations, then uvicorn on `0.0.0.0:$PORT` behind Render's proxy |
 | Render Blueprint | `render.yaml` | The server setup is a file in git ("Infrastructure as Code") |
-| 13 new tests | `tests/test_deployment.py` | Key required/wrong/correct, reads + favorites stay public, settings checks, URL fix |
+| 13 new tests | `tests/test_deployment.py` | Key required/wrong/empty/correct, reads + favorites stay public, startup checks, URL fix |
 
-**What did NOT change:** reading movies and favorites stays public (no key). On your Mac `ADMIN_API_KEY` is empty, so the apps keep working locally exactly as before.
+**What did NOT change:** reading movies and favorites stays public (no key).
+
+**What DID change for local work:** your `.env` needs an `ADMIN_API_KEY` too (use a different one than Render's), and the Android/iOS apps must send it for create/edit/delete, also against your Mac.
+
+### 🐞 Fix of 2026-12-06: "the server accepted writes without a key"
+The first version only demanded the key when `ENVIRONMENT=production` was set, and stayed **open** otherwise (to make local work easy). The deployed service had `DEBUG=false` but no `ENVIRONMENT`, so it started in "development" mode and anyone could create movies.
+
+**The lesson ("fail closed"):** a safety check must not depend on remembering an *extra* setting. If something is missing, the safe outcome is "refuse", not "allow". Now there is no development exception at all: no key → the app does not start, on the Mac or on Render. The test `test_debug_false_alone_does_not_skip_the_check` locks this in.
 
 ---
 
@@ -61,7 +67,7 @@ The code never contains secrets or server addresses. It reads them from **enviro
 **Android analogy:** `BuildConfig` fields per build type, with the secrets kept in `local.properties` and never committed.
 
 ### 2. Fail fast on bad configuration
-`check_production_settings()` runs once when the app starts. Production with no admin key → the app **crashes at startup** with a clear message. A crash during deploy is visible and safe (Render keeps the old version running). An unprotected API that runs silently is not.
+`check_admin_api_key()` runs once when the app starts. No admin key (or a short one) → the app **crashes at startup** with a clear message. A crash during deploy is visible and safe (Render keeps the old version running). An unprotected API that runs silently is not.
 
 ### 3. Protecting endpoints with a dependency
 ```python
@@ -199,7 +205,8 @@ Render → `movie-explorer-api` → **Environment** → `ADMIN_API_KEY` → reve
 | Symptom (Render logs / curl) | Cause | Fix |
 |---|---|---|
 | Build fails while installing Python 3.15.0 | Render doesn't have that exact version | Set `PYTHON_VERSION` to the newest 3.14.x in the Environment tab (the code doesn't need 3.15). Docker removes this problem completely |
-| `ADMIN_API_KEY must be set when ENVIRONMENT=production` | Key missing | Environment tab → add `ADMIN_API_KEY` (32+ chars) |
+| `ADMIN_API_KEY is not set` / `too short` | Key missing or < 32 chars | Environment tab (or local `.env`) → set `ADMIN_API_KEY` (32+ random chars) |
+| Writes work without a key | An old deploy (before the 2026-12-06 fix) is still running | Check the latest commit is deployed (Render → Events), and that `ADMIN_API_KEY` is set |
 | `Field required … database_url` | `DATABASE_URL` not set | Environment tab → paste the Neon URL |
 | `connection ... failed` / `SSL` errors | Wrong URL, or `sslmode=require` missing | Copy the URL again from Neon → Connect |
 | `/health` → `"database":"unavailable"` | API runs, DB unreachable | Check the Neon project isn't deleted or paused, and that the URL is right |
@@ -215,16 +222,16 @@ Render → `movie-explorer-api` → **Environment** → `ADMIN_API_KEY` → reve
 |---|---|
 | `render.yaml` | Server definition: runtime, region, plan, build/start commands, health check, env vars |
 | `scripts/start_production.sh` | Production start: `set -e`, migrations, `exec uvicorn` on `0.0.0.0:$PORT` |
-| `app/core/config.py` | `environment`, `admin_api_key`, URL fix, production checks |
+| `app/core/config.py` | `admin_api_key` (always required), URL fix, startup checks |
 | `app/api/deps.py` | `require_admin_key()` |
 | `app/api/routes/movies.py` | `AdminKeyRequired` on POST / PATCH / DELETE |
 | `tests/test_deployment.py` | Tests for all of the above |
-| `.env.example` | Documents `ENVIRONMENT` and `ADMIN_API_KEY` |
+| `.env.example` | Documents `ADMIN_API_KEY` |
 
 ## 🧩 Important Classes / Functions
 
 - **`Settings.use_psycopg_driver`**: a `@field_validator` that rewrites the URL prefix before it's stored.
-- **`Settings.check_production_settings`**: a `@model_validator(mode="after")` that sees *all* settings at once, so it can check combinations ("production → key required").
+- **`Settings.check_admin_api_key`**: a `@model_validator(mode="after")` that runs once after all settings are loaded and stops the app if the key is missing or shorter than 32 characters.
 - **`require_admin_key`**: a FastAPI dependency that reads the `X-API-Key` header with `Header()` and raises 401.
 - **`AdminKeyRequired = Depends(require_admin_key)`**: used in `dependencies=[...]` because we need the check, not a return value.
 
