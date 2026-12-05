@@ -8,6 +8,9 @@ Then open:
     http://127.0.0.1:8000/docs   -> interactive Swagger UI (try every endpoint)
     http://127.0.0.1:8000/redoc  -> read-only API documentation
 
+On the server (Render) the app is started by scripts/start_production.sh
+instead (migrations + uvicorn); see docs/DEPLOYMENT.md.
+
 Android analogy: the `Application` class + `MainActivity` - it wires
 everything together at startup.
 """

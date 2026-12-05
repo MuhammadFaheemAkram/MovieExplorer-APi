@@ -11,6 +11,12 @@ Why PUT and DELETE (instead of one "toggle" endpoint)?
     ("make it NOT a favorite") give the same result no matter how many times
     they are sent (they are "idempotent"). The Android app's
     `toggleFavorite(movie)` just picks one of them based on `movie.isFavorite`.
+
+Why are favorites NOT protected by the admin key (unlike movie writes)?
+    Favoriting is the normal thing every app user does, and the worst a
+    stranger can do is flip a heart (no data is lost). There are no user
+    accounts yet, so favorites are global. Per-user favorites need login
+    (JWT) - a later step, like SpendWise/Evently already have.
 """
 
 from typing import Annotated

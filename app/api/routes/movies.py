@@ -16,18 +16,27 @@ Endpoints (all under /api/v1):
     POST   /movies            create
     PATCH  /movies/{movie_id} partial update
     DELETE /movies/{movie_id} delete
+
+Reading is public. Writing (POST / PATCH / DELETE) needs the admin key in the
+`X-API-Key` header once ADMIN_API_KEY is set (always in production). The check
+is attached with `dependencies=[AdminKeyRequired]`: FastAPI runs it first and
+the endpoint never starts if the key is wrong (401).
 """
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
-from app.api.deps import MovieServiceDep
+from app.api.deps import MovieServiceDep, require_admin_key
 from app.schemas import MovieCreate, MovieListResponse, MovieResponse, MovieUpdate
 
 # prefix: every route below starts with /movies.
 # tags:   groups these endpoints together in the Swagger docs at /docs.
 router = APIRouter(prefix="/movies", tags=["Movies"])
+
+# "Run require_admin_key() before this endpoint". We only need the CHECK, not
+# a return value, so it goes in `dependencies=[...]` instead of a parameter.
+AdminKeyRequired = Depends(require_admin_key)
 
 
 @router.get("", response_model=MovieListResponse)
@@ -58,7 +67,12 @@ def get_movie(movie_id: int, service: MovieServiceDep):
     return service.get_movie(movie_id)
 
 
-@router.post("", response_model=MovieResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=MovieResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[AdminKeyRequired],
+)
 def create_movie(movie_in: MovieCreate, service: MovieServiceDep):
     """
     Create a movie. Because `movie_in` is a Pydantic model, FastAPI reads it
@@ -69,13 +83,17 @@ def create_movie(movie_in: MovieCreate, service: MovieServiceDep):
     return service.create_movie(movie_in)
 
 
-@router.patch("/{movie_id}", response_model=MovieResponse)
+@router.patch("/{movie_id}", response_model=MovieResponse, dependencies=[AdminKeyRequired])
 def update_movie(movie_id: int, movie_in: MovieUpdate, service: MovieServiceDep):
     """Update only the fields present in the body, e.g. `{"rating": 9.0}`."""
     return service.update_movie(movie_id, movie_in)
 
 
-@router.delete("/{movie_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{movie_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[AdminKeyRequired],
+)
 def delete_movie(movie_id: int, service: MovieServiceDep):
     """Delete a movie. Returns **204 No Content** (success, empty body)."""
     service.delete_movie(movie_id)

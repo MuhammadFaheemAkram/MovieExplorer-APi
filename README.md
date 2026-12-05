@@ -31,6 +31,7 @@ This is a **learning project**. Every file has comments explaining *what* the co
 13. [Design decisions explained](#13-design-decisions-explained)
 14. [Connecting the Android app (next phase)](#14-connecting-the-android-app-next-phase)
 15. [Suggested reading order and exercises](#15-suggested-reading-order-and-exercises)
+16. [Deployment (Render + Neon)](#16-deployment-render--neon)
 
 ---
 
@@ -109,7 +110,7 @@ movie-explorer-api/
 │   │   ├── movie_service.py
 │   │   └── favorite_service.py
 │   └── api/                      ← HTTP LAYER
-│       ├── deps.py               ← dependency injection (session → service)
+│       ├── deps.py               ← dependency injection (session → service) + admin key check
 │       ├── router.py             ← groups all /api/v1 routers
 │       └── routes/
 │           ├── health.py         ← GET /health
@@ -120,11 +121,16 @@ movie-explorer-api/
 │   └── versions/                 ← one file per schema change
 ├── alembic.ini                   ← Alembic config
 ├── scripts/
-│   └── seed_movies.py            ← fills the DB with 16 sample movies
+│   ├── seed_movies.py            ← fills the DB with 16 sample movies
+│   └── start_production.sh       ← how the SERVER starts (migrations + uvicorn)
 ├── tests/                        ← automated tests (pytest)
 │   ├── conftest.py               ← shared fixtures (test DB, test client)
 │   ├── test_movies.py
-│   └── test_favorites.py
+│   ├── test_favorites.py
+│   └── test_deployment.py        ← admin key + production settings
+├── docs/
+│   └── DEPLOYMENT.md             ← deploy to Render + Neon, step by step
+├── render.yaml                   ← Render "Blueprint": the server setup as code
 ├── requirements.txt              ← pinned dependencies
 ├── .env                          ← YOUR local secrets (git-ignored)
 └── .env.example                  ← template for .env (safe to commit)
@@ -308,12 +314,14 @@ Raw OpenAPI spec: **http://127.0.0.1:8000/openapi.json**
 | GET | `/health` | API and database status | 200 | |
 | GET | `/api/v1/movies` | List / search movies (paginated) | 200 | 422 |
 | GET | `/api/v1/movies/{id}` | Movie details | 200 | 404 |
-| POST | `/api/v1/movies` | Create a movie | **201** | 409, 422 |
-| PATCH | `/api/v1/movies/{id}` | Update some fields of a movie | 200 | 404, 409, 422 |
-| DELETE | `/api/v1/movies/{id}` | Delete a movie | **204** | 404 |
+| POST | `/api/v1/movies` | Create a movie 🔑 | **201** | 401, 409, 422 |
+| PATCH | `/api/v1/movies/{id}` | Update some fields of a movie 🔑 | 200 | 401, 404, 409, 422 |
+| DELETE | `/api/v1/movies/{id}` | Delete a movie 🔑 | **204** | 401, 404 |
 | GET | `/api/v1/favorites` | List favorite movies (newest first) | 200 | 422 |
 | PUT | `/api/v1/favorites/{movie_id}` | Add to favorites (idempotent) | 200 | 404 |
 | DELETE | `/api/v1/favorites/{movie_id}` | Remove from favorites (idempotent) | **204** | 404 |
+
+🔑 = needs the header `X-API-Key: <ADMIN_API_KEY>` **when `ADMIN_API_KEY` is set** (always in production). Locally the key is empty, so no header is needed. Reading and favorites are always public.
 
 **Query parameters** for the list endpoints:
 
@@ -330,6 +338,7 @@ Raw OpenAPI spec: **http://127.0.0.1:8000/openapi.json**
 | 200 OK | Success with a body | GET, PATCH, PUT |
 | 201 Created | A new resource was created | POST /movies |
 | 204 No Content | Success, empty body | DELETE |
+| 401 Unauthorized | Missing or wrong `X-API-Key` | 🔑 endpoints, when a key is configured |
 | 404 Not Found | The id doesn't exist | wrong movie id |
 | 409 Conflict | Clashes with existing data | duplicate title + year |
 | 422 Unprocessable Entity | Validation failed | rating 11, empty title, `limit=500`, ... |
@@ -559,6 +568,9 @@ Favorites belong to a *user*. When authentication arrives, we add `user_id` to `
 **Why services raise `NotFoundError` instead of FastAPI's `HTTPException`?**
 Services shouldn't know they're behind HTTP. The seed script uses `MovieService` with no HTTP at all.
 
+**Why an admin API key (and not login) to protect writes?**
+Once the API is public, anyone could delete movies. A single secret key in the `X-API-Key` header is the smallest real protection for a one-admin demo: one dependency (`require_admin_key`) guards POST / PATCH / DELETE. It identifies an *app*, not a *person*; real per-user permissions need JWT + roles (SpendWise / Evently). Favorites stay open because there are no users yet and nothing is lost.
+
 **Why repositories don't commit?**
 One business operation = one transaction. Creating a movie inserts into `movies`, maybe `genres`, and `movie_genres`. Either all of it is saved or none of it is. The service calls `commit()` once at the end.
 
@@ -616,3 +628,23 @@ Notes for that phase:
 8. **Async version:** switch to `create_async_engine`, `AsyncSession`, and `async def` endpoints, then compare.
 
 After these, you'll be well prepared for the AI-engineering path: an LLM or RAG feature is "just" another service behind an endpoint like these.
+
+---
+
+## 16. Deployment (Render + Neon)
+
+The API is ready to run on the internet for free: **Render** runs the FastAPI app, **Neon** runs PostgreSQL.
+
+What changed for production (all explained in **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**):
+
+- `ENVIRONMENT=production` turns on safety checks: the app refuses to start without a 32+ character `ADMIN_API_KEY`.
+- Create / edit / delete movies need the `X-API-Key` header (see section 8).
+- Paste a cloud database URL (`postgresql://...`) as is: `config.py` adds the `+psycopg` driver.
+- `scripts/start_production.sh` runs `alembic upgrade head`, then uvicorn on `0.0.0.0:$PORT`.
+- `render.yaml` describes the whole server (Python 3.15.0, free plan, Frankfurt, health check on `/health`).
+
+Try the production start locally (uses your local DB; the key is a throw-away):
+
+```bash
+ENVIRONMENT=production ADMIN_API_KEY=$(.venv/bin/python -c "import secrets; print(secrets.token_urlsafe(32))") PATH=".venv/bin:$PATH" PORT=8090 bash scripts/start_production.sh
+```
