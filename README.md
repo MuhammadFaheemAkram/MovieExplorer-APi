@@ -32,6 +32,7 @@ This is a **learning project**. Every file has comments explaining *what* the co
 14. [Connecting the Android app (next phase)](#14-connecting-the-android-app-next-phase)
 15. [Suggested reading order and exercises](#15-suggested-reading-order-and-exercises)
 16. [Deployment (Render + Neon)](#16-deployment-render--neon)
+17. [Docker (Stage 2)](#17-docker-stage-2)
 
 ---
 
@@ -129,9 +130,13 @@ movie-explorer-api/
 │   ├── test_favorites.py
 │   └── test_deployment.py        ← admin key + production settings
 ├── docs/
-│   └── DEPLOYMENT.md             ← deploy to Render + Neon, step by step
+│   ├── DEPLOYMENT.md             ← deploy to Render + Neon, step by step
+│   └── DOCKER.md                 ← Stage 2: the same deploy as a Docker image
+├── Dockerfile                    ← recipe for the Docker image
+├── .dockerignore                 ← files kept OUT of the image (.env, .venv, tests...)
 ├── render.yaml                   ← Render "Blueprint": the server setup as code
-├── requirements.txt              ← pinned dependencies
+├── requirements.txt              ← pinned RUNTIME dependencies (what the server installs)
+├── requirements-dev.txt          ← requirements.txt + test tools (what you install)
 ├── .env                          ← YOUR local secrets (git-ignored)
 └── .env.example                  ← template for .env (safe to commit)
 ```
@@ -246,8 +251,10 @@ A **virtual environment** (`.venv/`) is a private folder of packages just for th
 cd movie-explorer-api
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
+
+`requirements-dev.txt` = `requirements.txt` (what the API needs to run) + the test tools (pytest). The server only installs `requirements.txt`.
 
 `source .venv/bin/activate` must be run **in every new terminal**. Your prompt shows `(.venv)` when it's active.
 
@@ -302,7 +309,7 @@ source .venv/bin/activate
 | Show the migration history | `alembic history` |
 | Check models and DB are in sync | `alembic check` |
 | Seed sample movies (safe to re-run) | `python -m scripts.seed_movies` |
-| Install a new package | `pip install <name>`, then add it to `requirements.txt` |
+| Install a new package | `pip install <name>`, then pin it in `requirements.txt` (or `requirements-dev.txt` if only tests need it) |
 
 ---
 
@@ -629,7 +636,7 @@ Notes for that phase:
 3. **Add a `runtime_minutes` column** to `Movie` (optional / nullable). Practice the full Alembic workflow from section 9.
 4. **Add sorting:** `GET /movies?sort=rating|year|title`.
 5. **Add CORS** (`fastapi.middleware.cors.CORSMiddleware`) so a web frontend could call the API.
-6. **Dockerize:** a `Dockerfile` for the API + `docker-compose.yml` with PostgreSQL.
+6. **Docker Compose:** a `docker-compose.yml` that starts the API image + PostgreSQL with one command (the `Dockerfile` is done, see section 17).
 7. **Authentication (JWT):** a `users` table, sign up / log in, and `user_id` on `favorites`.
 8. **Async version:** switch to `create_async_engine`, `AsyncSession`, and `async def` endpoints, then compare.
 
@@ -647,10 +654,24 @@ What changed for production (all explained in **[docs/DEPLOYMENT.md](docs/DEPLOY
 - Create / edit / delete movies need the `X-API-Key` header (see section 8).
 - Paste a cloud database URL (`postgresql://...`) as is: `config.py` adds the `+psycopg` driver.
 - `scripts/start_production.sh` runs `alembic upgrade head`, then uvicorn on `0.0.0.0:$PORT`.
-- `render.yaml` describes the whole server (Python 3.15.0, free plan, Frankfurt, health check on `/health`).
+- `render.yaml` describes the whole server (Docker image since Stage 2, free plan, Frankfurt, health check on `/health`).
 
 Try the production start locally (uses your local DB and the key from `.env`):
 
 ```bash
 DEBUG=false PATH=".venv/bin:$PATH" PORT=8090 bash scripts/start_production.sh
 ```
+
+---
+
+## 17. Docker (Stage 2)
+
+The same API, packaged as a **Docker image**: Linux + Python 3.15 + our dependencies + our code in one box that runs the same on your Mac, on Render, or on any other host. Render now builds the image from the `Dockerfile` (`runtime: docker` in `render.yaml`).
+
+Everything is explained in **[docs/DOCKER.md](docs/DOCKER.md)**. Quick start:
+
+```bash
+docker build -t movie-explorer-api .
+```
+
+Then run it against a throwaway PostgreSQL container (commands in docs/DOCKER.md, step 3).

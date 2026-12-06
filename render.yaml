@@ -11,16 +11,22 @@
 services:
   - type: web                      # a web service = something that answers HTTP
     name: movie-explorer-api       # becomes https://movie-explorer-api.onrender.com (or with a suffix if taken)
-    runtime: python                # Render installs Python for us (no Docker yet)
+    # Stage 2: Render builds OUR Docker image (from ./Dockerfile) and runs it.
+    # Before, `runtime: python` meant Render installed Python and ran our
+    # commands on ITS machine setup. Now the image decides everything
+    # (Linux version, Python version, user, start command), so the exact same
+    # image also runs on your Mac (`docker run`) or any other Docker host.
+    runtime: docker
+    dockerfilePath: ./Dockerfile   # the recipe
+    dockerContext: .               # the folder whose files COPY can see (minus .dockerignore)
     plan: free                     # 512 MB RAM, sleeps after 15 min without traffic
     region: frankfurt              # create the Neon database in the SAME region (AWS Frankfurt)
     branch: main
 
-    # Runs once per deploy, like a Gradle build.
-    buildCommand: pip install -r requirements.txt
-
-    # Runs every time the server (re)starts: migrations, then uvicorn.
-    startCommand: bash scripts/start_production.sh
+    # No buildCommand / startCommand any more:
+    #   build = `docker build` with the Dockerfile (pip install happens there)
+    #   start = the Dockerfile's CMD (scripts/start_production.sh:
+    #           migrations, then uvicorn on 0.0.0.0:$PORT; Render sets PORT)
 
     # Render calls this URL to decide if a new deploy is healthy before
     # switching traffic to it. Our /health also checks the database.
@@ -30,9 +36,8 @@ services:
     autoDeploy: true
 
     envVars:
-      # Same Python as on your Mac (.venv). Render supports any released version.
-      - key: PYTHON_VERSION
-        value: "3.15.0"
+      # (No PYTHON_VERSION any more: the Dockerfile's `FROM python:3.15-slim`
+      # decides the Python version.)
 
       # Never print every SQL statement on the server (slow + noisy logs).
       - key: DEBUG

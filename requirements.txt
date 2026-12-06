@@ -1,6 +1,7 @@
 # ---------------------------------------------------------------------------
-# Project dependencies (pinned so everyone gets the exact same versions).
-# Install with:  pip install -r requirements.txt
+# RUNTIME dependencies: what the API needs to run (on the server / in Docker).
+# Pinned so everyone gets the exact same versions.
+# On your Mac install requirements-dev.txt instead (it includes this file).
 # ---------------------------------------------------------------------------
 
 # Web framework. "[standard]" also installs uvicorn (the server), httpx, and the
@@ -23,6 +24,5 @@ pydantic==2.14.3
 # Reads settings from environment variables / the .env file.
 pydantic-settings==2.16.2
 
-# Testing.
-pytest==9.2.0
-httpx==0.28.1
+# Test tools (pytest) live in requirements-dev.txt, so the server image
+# doesn't ship them.

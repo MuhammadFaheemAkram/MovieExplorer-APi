@@ -1,0 +1,12 @@
+# ---------------------------------------------------------------------------
+# DEVELOPMENT dependencies: everything in requirements.txt + the test tools.
+# Install on your Mac with:  pip install -r requirements-dev.txt
+#
+# Android analogy: `implementation` (requirements.txt) vs `testImplementation`
+# (this file). The server / Docker image only installs requirements.txt.
+# ---------------------------------------------------------------------------
+-r requirements.txt
+
+# Testing.
+pytest==9.2.0
+httpx==0.28.1

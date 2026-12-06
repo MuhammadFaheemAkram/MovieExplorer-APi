@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# How the API starts ON THE SERVER (Render runs: bash scripts/start_production.sh)
+# How the API starts ON THE SERVER.
+# Since Stage 2 this is the Docker image's CMD (see Dockerfile), so it runs
+# when the container starts: on Render, or locally with `docker run`.
 #
 # Locally you use `fastapi dev app/main.py` - it auto-reloads on every file
 # save and only listens on your own Mac. A server needs something different.

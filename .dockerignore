@@ -1,0 +1,39 @@
+# ---------------------------------------------------------------------------
+# Files Docker must NOT copy into the image (`COPY . .` in the Dockerfile).
+# Same idea as .gitignore, but for the image.
+#
+# Why it matters:
+#   - SECRETS: anyone who gets the image could read a copied .env file.
+#   - SIZE + SPEED: .venv and .git are big and useless inside the container
+#     (the image installs its own packages for Linux).
+#   - CACHE: fewer files copied = fewer reasons to rebuild the code layer.
+# ---------------------------------------------------------------------------
+
+# Secrets / local settings (NEVER in an image)
+.env
+.env.*
+!.env.example
+
+# Your Mac's virtual environment (macOS packages don't run on Linux anyway)
+.venv/
+
+# Git history, editors, OS files
+.git/
+.gitignore
+.idea/
+.vscode/
+.DS_Store
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Not needed to RUN the API
+tests/
+docs/
+README.md
+requirements-dev.txt
+render.yaml
+Dockerfile
+.dockerignore

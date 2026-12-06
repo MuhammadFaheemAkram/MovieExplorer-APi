@@ -120,9 +120,10 @@ git push origin main
    ▼
 Render sees the new commit (autoDeploy: true)
    │
-   ├─ buildCommand:  pip install -r requirements.txt      (Python 3.15.0)
+   ├─ build:  docker build (Dockerfile: python:3.15-slim + pip install)
+   │          (before Stage 2: buildCommand pip install on Render's Python)
    │
-   ├─ startCommand:  bash scripts/start_production.sh
+   ├─ start:  the image's CMD = bash scripts/start_production.sh
    │      ├─ alembic upgrade head      ──► Neon (creates/updates tables)
    │      └─ uvicorn on 0.0.0.0:$PORT
    │
@@ -204,7 +205,7 @@ Render → `movie-explorer-api` → **Environment** → `ADMIN_API_KEY` → reve
 
 | Symptom (Render logs / curl) | Cause | Fix |
 |---|---|---|
-| Build fails while installing Python 3.15.0 | Render doesn't have that exact version | Set `PYTHON_VERSION` to the newest 3.14.x in the Environment tab (the code doesn't need 3.15). Docker removes this problem completely |
+| Build fails while installing Python 3.15.0 (old native runtime only) | Render doesn't have that exact version | Gone since Stage 2: the Docker image brings its own Python (see [DOCKER.md](DOCKER.md)) |
 | `ADMIN_API_KEY is not set` / `too short` | Key missing or < 32 chars | Environment tab (or local `.env`) → set `ADMIN_API_KEY` (32+ random chars) |
 | Writes work without a key | An old deploy (before the 2026-12-06 fix) is still running | Check the latest commit is deployed (Render → Events), and that `ADMIN_API_KEY` is set |
 | `Field required … database_url` | `DATABASE_URL` not set | Environment tab → paste the Neon URL |
@@ -220,7 +221,7 @@ Render → `movie-explorer-api` → **Environment** → `ADMIN_API_KEY` → reve
 
 | File | Role |
 |---|---|
-| `render.yaml` | Server definition: runtime, region, plan, build/start commands, health check, env vars |
+| `render.yaml` | Server definition: runtime (Docker since Stage 2), region, plan, health check, env vars |
 | `scripts/start_production.sh` | Production start: `set -e`, migrations, `exec uvicorn` on `0.0.0.0:$PORT` |
 | `app/core/config.py` | `admin_api_key` (always required), URL fix, startup checks |
 | `app/api/deps.py` | `require_admin_key()` |
@@ -261,9 +262,9 @@ Render → `movie-explorer-api` → **Environment** → `ADMIN_API_KEY` → reve
 ## 🔮 Future Improvements
 
 1. **Apps → production URL** (next phase): Android `release` build type + iOS Release config point at the Render URL, send `X-API-Key` for admin actions, longer timeouts for cold starts. No more cleartext HTTP needed in production (it's HTTPS).
-2. **Docker** (Stage 2): a `Dockerfile` for this same app, deployed on Render as a Docker service. It pins the OS and Python exactly and runs the same everywhere (Cloud Run, a VPS, AWS, ...).
+2. ✅ **Docker** (Stage 2, done): see [DOCKER.md](DOCKER.md).
 3. **CI**: GitHub Actions runs `pytest` on every push, so a broken commit never deploys.
-4. **Separate dev dependencies**: `requirements-dev.txt` for pytest, so the server doesn't install test tools.
+4. ✅ **Separate dev dependencies** (done in Stage 2): `requirements-dev.txt` for pytest, so the server image doesn't ship test tools.
 5. **Backups**: Neon free keeps a short history (point-in-time restore). For real data, consider a paid plan or a scheduled `pg_dump`.
 6. **User accounts (JWT)**: per-user favorites, and a real admin role instead of a shared key.
 7. **Custom domain**, e.g. `api.bitfuse.co`: Render supports it for free (you need to own the domain).
