@@ -33,6 +33,7 @@ This is a **learning project**. Every file has comments explaining *what* the co
 15. [Suggested reading order and exercises](#15-suggested-reading-order-and-exercises)
 16. [Deployment (Render + Neon)](#16-deployment-render--neon)
 17. [Docker (Stage 2)](#17-docker-stage-2)
+18. [Deployment (AWS EC2)](#18-deployment-aws-ec2)
 
 ---
 
@@ -121,6 +122,7 @@ movie-explorer-api/
 │   ├── env.py                    ← connects Alembic to our settings + models
 │   └── versions/                 ← one file per schema change
 ├── alembic.ini                   ← Alembic config
+├── deploy/ec2/                   ← AWS EC2: setup_server.sh, deploy.sh, systemd unit, Nginx files, secrets template
 ├── scripts/
 │   ├── seed_movies.py            ← fills the DB with 16 sample movies
 │   └── start_production.sh       ← how the SERVER starts (migrations + uvicorn)
@@ -131,6 +133,7 @@ movie-explorer-api/
 │   └── test_deployment.py        ← admin key + production settings
 ├── docs/
 │   ├── DEPLOYMENT.md             ← deploy to Render + Neon, step by step
+│   ├── DEPLOY_EC2.md             ← AWS EC2, next to SpendWise at /movieexplorer/
 │   └── DOCKER.md                 ← Stage 2: the same deploy as a Docker image
 ├── Dockerfile                    ← recipe for the Docker image
 ├── .dockerignore                 ← files kept OUT of the image (.env, .venv, tests...)
@@ -675,3 +678,15 @@ docker build -t movie-explorer-api .
 ```
 
 Then run it against a throwaway PostgreSQL container (commands in docs/DOCKER.md, step 3).
+
+---
+
+## 18. Deployment (AWS EC2)
+
+The same API on the EC2 instance that already runs SpendWise: one Nginx site with HTTPS, one path per API. This API lives at **`https://<domain>/movieexplorer/`** (SpendWise at `/spendwise/`), as the `movieexplorer-api` systemd service on `127.0.0.1:8001`. One-time setup is `deploy/ec2/setup_server.sh`; after that every deploy is one command from your Mac:
+
+```bash
+ssh spendwise-ec2 'sudo bash /opt/movieexplorer/movieexplorer-api/deploy/ec2/deploy.sh'
+```
+
+Steps and what's different from SpendWise: **[docs/DEPLOY_EC2.md](docs/DEPLOY_EC2.md)**.

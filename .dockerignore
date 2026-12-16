@@ -37,3 +37,6 @@ requirements-dev.txt
 render.yaml
 Dockerfile
 .dockerignore
+
+# Server setup scripts (EC2), not needed inside the image
+deploy/
